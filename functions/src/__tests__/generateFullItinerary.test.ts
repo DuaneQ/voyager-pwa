@@ -156,6 +156,47 @@ describe('generateFullItinerary — _generateFullItineraryImpl', () => {
       expect(result.data?.aiOutput).toBeDefined();
       expect(result.data?.aiOutput.travel_agent_summary).toBe('Welcome, Traveler!');
       expect(result.data?.aiOutput.daily_plans).toHaveLength(3);
+      const callBody = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+      expect(callBody).toMatchObject({
+        model: 'gpt-6-luna',
+        reasoning_effort: 'none',
+        max_completion_tokens: 1550,
+        response_format: { type: 'json_object' },
+      });
+      expect(callBody.max_tokens).toBeUndefined();
+      expect(result.data?.metadata.aiModel).toBe(callBody.model);
+    });
+
+    it('uses the same model for transportation recommendations', async () => {
+      mockFetch
+        .mockResolvedValueOnce(makeItineraryResponse(1))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: JSON.stringify({ mode: 'driving' }) } }],
+          }),
+        });
+
+      const result = await _generateFullItineraryImpl(
+        {
+          destination: 'Paris',
+          origin: 'London',
+          startDate: '2026-06-01',
+          endDate: '2026-06-01',
+          preferenceProfile: { transportation: { primaryMode: 'driving' } },
+        },
+        AUTH_CONTEXT
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.transportation?.mode).toBe('driving');
+      const callBody = JSON.parse((mockFetch.mock.calls[1][1] as RequestInit).body as string);
+      expect(callBody).toMatchObject({
+        model: 'gpt-6-luna',
+        reasoning_effort: 'none',
+        max_completion_tokens: 800,
+      });
+      expect(callBody.max_tokens).toBeUndefined();
     });
 
     it('includes Authorization header with API key', async () => {
