@@ -2,7 +2,7 @@
  * generateFullItinerary - AI-First Itinerary Generation
  * 
  * This cloud function uses an AI-First approach:
- * 1. AI (GPT-4o-mini) generates a full personalized itinerary based on user preferences
+ * 1. AI generates a full personalized itinerary based on user preferences
  * 2. Output includes "why this fits you" explanations and insider tips
  * 3. Uses Google Maps links for places (no expensive Place Details API calls)
  * 
@@ -15,6 +15,7 @@ import * as functions from 'firebase-functions/v1';
 import logger from './utils/logger';
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY!;
+const AI_MODEL = 'gpt-6-luna';
 
 // ============================================================================
 // Type Definitions
@@ -330,7 +331,7 @@ function calculateTripDays(startDate: string, endDate: string): number {
 // ============================================================================
 
 async function callOpenAI(systemPrompt: string, userPrompt: string, tripDays: number): Promise<string> {
-  // Scale max_tokens based on trip length: ~250 tokens/day (1 activity + 1 meal) + 800 buffer
+  // Scale the output limit based on trip length: ~250 tokens/day plus an 800-token buffer.
   const maxTokens = Math.min(Math.max(tripDays * 250 + 800, 1500), 4000);
   
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -340,13 +341,14 @@ async function callOpenAI(systemPrompt: string, userPrompt: string, tripDays: nu
       'Authorization': `Bearer ${OPENAI_API_KEY}`
     },
     body: JSON.stringify({
-      model: 'gpt-3.5-turbo',  // Faster than gpt-4o-mini (~2-3x speed improvement)
+      model: AI_MODEL,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
       ],
-      temperature: 0.3,  // Lower = faster & more deterministic
-      max_tokens: maxTokens,
+      reasoning_effort: 'none',
+      temperature: 0.3,
+      max_completion_tokens: maxTokens,
       response_format: { type: 'json_object' }  // Force JSON output
     })
   });
@@ -367,7 +369,7 @@ async function callOpenAI(systemPrompt: string, userPrompt: string, tripDays: nu
   // Check if response was truncated (finish_reason !== 'stop')
   const finishReason = json?.choices?.[0]?.finish_reason;
   if (finishReason === 'length') {
-    logger.warn('[generateFullItinerary] OpenAI response was truncated (hit max_tokens)');
+    logger.warn('[generateFullItinerary] OpenAI response was truncated (hit max_completion_tokens)');
     throw new Error('AI response was truncated - itinerary may be too complex');
   }
   
@@ -504,13 +506,14 @@ Requested Transport Mode: ${transportMode}
 Provide transportation recommendations. If the requested mode is impractical for this route, explain why and provide the best alternative.`;
 
   const body = {
-    model: 'gpt-4o-mini',
+    model: AI_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt }
     ],
+    reasoning_effort: 'none',
     temperature: 0.2,
-    max_tokens: 800
+    max_completion_tokens: 800
   };
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -651,7 +654,7 @@ export async function _generateFullItineraryImpl(
         transportation,  // Include transportation recommendations (if generated)
         metadata: {
           generatedBy: 'ai-first-v2',
-          aiModel: 'gpt-3.5-turbo',
+          aiModel: AI_MODEL,
           processingTimeMs: processingTime,
           destination: request.destination,
           startDate: request.startDate,
