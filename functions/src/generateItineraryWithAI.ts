@@ -67,13 +67,14 @@ Focus the response on the requested transportType when provided. Use reasonable 
   const userPrompt = `Origin: ${origin || ''}\nDestination: ${destination}\n${startDateLine}${endDateLine}TransportType: ${transportType}\nReturn only JSON meeting the schema described.`;
 
   const body = {
-    model: 'gpt-4o-mini',
+    model: 'gpt-6-luna',
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt }
     ],
+    reasoning_effort: 'none',
     temperature: 0.0,
-    max_tokens: 800
+    max_completion_tokens: 800
   };
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
